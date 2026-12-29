@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Create Panel Tosky</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d3b2e;--card:#f3f7f4;--ink:#0f241d;--gold:#e9b949;--off:#c9d6cf}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:500 16px 'Chakra Petch',sans-serif;padding:24px 16px}
+main{max-width:460px;margin:auto}
+h1{color:var(--card);margin:8px 0 20px;font-size:2rem}
+form,#hasil{background:var(--card);padding:20px;border-radius:6px 6px 0 0;border-bottom:12px dashed var(--gold)}
+label{display:block;margin:0 0 6px}
+input{width:100%;padding:12px;border:2px solid var(--off);border-radius:4px;font:inherit;margin-bottom:16px}
+.ram{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.extra{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 20px}
+button{font:inherit;cursor:pointer;border:0;border-radius:4px;padding:12px 4px;background:var(--off);color:var(--ink)}
+.p.isi{background:var(--gold)}
+.p[aria-pressed=true]{background:var(--gold);outline:3px solid var(--ink)}
+#buat{width:100%;background:var(--ink);color:#fff;font-weight:700}
+#buat:disabled{opacity:.6}
+input:focus-visible,button:focus-visible{outline:3px solid #2a8f6a}
+#pesan{margin:12px 0 0;color:#a1261b}
+#hasil{margin-top:20px}
+pre{white-space:pre-wrap;word-break:break-all;font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1 id="judul">Create Panel Tosky</h1>
+<form id="f">
+  <label for="u">Username panel</label>
+  <input id="u" required pattern="[A-Za-z0-9]{3,20}" autocomplete="off">
+  <label>Pilih paket</label>
+  <div class="ram" id="ram"></div>
+  <div class="extra">
+    <button type="button" class="p" data-v="unli">Unlimited</button>
+    <button type="button" class="p" data-v="adp">Admin panel (ADP)</button>
+  </div>
+  <button id="buat">Buat panel 1GB</button>
+  <p id="pesan" role="alert"></p>
+</form>
+<div id="hasil" hidden>
+  <pre id="data"></pre>
+  <button type="button" id="salin">Salin data panel</button>
+</div>
+<form id="atur" hidden style="margin-top:20px">
+  <label for="domain">Domain panel</label><input id="domain" placeholder="https://panel.contoh.com">
+  <label for="plta">PLTA</label><input id="plta" type="password" placeholder="ptla_..." autocomplete="off">
+  <label for="nest">Nest ID</label><input id="nest" type="number" value="5">
+  <label for="egg">Egg ID</label><input id="egg" type="number" value="15">
+  <label for="loc">Location ID</label><input id="loc" type="number" value="1">
+  <div class="extra"><button type="button" id="hapus">Hapus data</button><button>Tes dan simpan</button></div>
+  <p id="status" role="status"></p>
+</form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let paket = '1';
+for (let i = 1; i <= 10; i++) $('ram').insertAdjacentHTML('beforeend', `<button type="button" class="p" data-v="${i}">${i}GB</button>`);
+const label = () => paket === 'adp' ? 'admin panel' : paket === 'unli' ? 'panel Unlimited' : `panel ${paket}GB`;
+function pilih(v) {
+  paket = v;
+  document.querySelectorAll('.p').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.v === v);
+    b.classList.toggle('isi', +b.dataset.v <= +v);
+  });
+  $('buat').textContent = 'Buat ' + label();
+}
+document.querySelectorAll('.p').forEach(b => b.onclick = () => pilih(b.dataset.v));
+pilih('1');
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  $('buat').disabled = true; $('buat').textContent = 'Sedang membuat…'; $('pesan').textContent = ''; $('hasil').hidden = true;
+  try {
+    const r = await fetch('/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('u').value, paket, cfg: muatCfg() }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    $('data').textContent = `Link: ${d.url}\nUsername: ${d.username}\nPassword: ${d.password}\nPaket: ${label()}`;
+    $('hasil').hidden = false;
+  } catch (err) { $('pesan').textContent = err.message; }
+  $('buat').disabled = false; pilih(paket);
+};
+$('salin').onclick = () => navigator.clipboard.writeText($('data').textContent).then(() => $('salin').textContent = 'Tersalin');
+
+let ketuk = 0;
+$('judul').onclick = () => { if (++ketuk % 5 === 0) $('atur').hidden = !$('atur').hidden; };
+const kolom = ['domain','plta','nest','egg','loc'];
+function muatCfg() { try { return JSON.parse(localStorage.getItem('panel')) || {}; } catch { return {}; } }
+const awal = muatCfg();
+kolom.forEach(k => { if (awal[k]) $(k).value = awal[k]; });
+if (!awal.plta) $('atur').hidden = false;
+$('atur').onsubmit = async e => {
+  e.preventDefault();
+  const cfg = {};
+  kolom.forEach(k => cfg[k] = $(k).value.trim());
+  $('status').textContent = 'Mengetes…';
+  try {
+    const r = await fetch('/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tes: true, cfg }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    localStorage.setItem('panel', JSON.stringify(cfg));
+    $('status').textContent = 'Tersimpan, panel terhubung.';
+  } catch (err) { $('status').textContent = err.message; }
+};
+$('hapus').onclick = () => { localStorage.removeItem('panel'); $('plta').value = ''; $('status').textContent = 'Data dihapus.'; };
+</script>
+</body>
+</html>
